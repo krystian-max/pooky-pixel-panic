@@ -116,7 +116,7 @@ function introMarkup(){
   return `<div class="campaign">
     <div class="campaign-copy">
       <div class="campaign-kicker">✳ THE POOKY PRODUCT CHALLENGE</div>
-      <h1>no two<br><em>ever the same.</em></h1>
+      <h1>Guess the<br><em>Pooky</em></h1>
       <p>A little lighting knowledge goes a long way. Can you name the Pooky product before the picture comes into focus?</p>
       <div class="campaign-chips"><span>10 rounds</span><span>45 seconds</span><span>up to 20 players</span></div>
       <div class="form-panel campaign-form">
@@ -177,6 +177,17 @@ function flushDrawing(){
 function initDrawingCanvas(){
   const canvas=$('#draw-canvas');if(!canvas)return;
   clearDrawing();paintLines(state.drawLines||[]);
+  // Wait for the real photograph to finish loading before beginning its slow fade over the drawing.
+  // This also handles cached photographs, without causing an abrupt reveal.
+  const overlay=$('.draw-final-image');
+  if(overlay){
+    const photo=overlay.querySelector('img');
+    if(photo){
+      const showPhoto=()=>requestAnimationFrame(()=>overlay.classList.add('is-visible'));
+      if(photo.complete && photo.naturalWidth>0)showPhoto();
+      else photo.addEventListener('load',showPhoto,{once:true});
+    }
+  }
   if(state.artistId!==state.you||state.phase!=='playing')return;
   let last=null;
   const point=event=>{const b=canvas.getBoundingClientRect();return [Math.max(0,Math.min(1,(event.clientX-b.left)/b.width)),Math.max(0,Math.min(1,(event.clientY-b.top)/b.height))];};
@@ -204,7 +215,7 @@ function drawingMarkup(){
   const reveal=revealed?`<div class="compact-round-summary"><strong>${escapeHtml(state.answerFamily||'')}</strong><p>${(state.placements||[]).map(p=>ordinal(p.place)+' '+escapeHtml(p.name)+' · +'+p.points).join(' / ')||'No correct guesses this round'}</p></div>`:'';
   return `<section class="game drawing-game"><div class="game-heading"><div><div class="round-kicker">POOKY PICTIONARY · ${escapeHtml(state.artistName||'')}</div><h2 class="game-title">Drawing ${state.round} / ${state.total}</h2></div><span class="draw-turn-label">${isArtist?'✎ YOUR TURN TO DRAW':'✎ GUESS THE LAMP'}</span></div>
     <div class="game-workspace"><div class="stage"><div class="image-stage drawing-stage">${workspace}</div><div class="aside">
-      <div class="timer-card"><div class="timer-head"><span>${selecting?'CHOOSING A PRODUCT':revealed?'ROUND COMPLETE':'DRAWING TIME'}</span><span>${selecting?'15':'30'} SECONDS</span></div><div class="timer-num" id="timer-num">30<span>SEC</span></div><div class="progress-rail"><div class="progress-fill" id="timer-fill"></div></div></div>
+      <div class="timer-card"><div class="timer-head"><span>${selecting?'CHOOSING A PRODUCT':revealed?'ROUND COMPLETE':'DRAWING TIME'}</span><span>${selecting?'15':'90'} SECONDS</span></div><div class="timer-num" id="timer-num">${selecting?'15':revealed?'00':'90'}<span>SEC</span></div><div class="progress-rail"><div class="progress-fill" id="timer-fill"></div></div></div>
       <div class="guess-card"><h3>${isArtist?'Make it recognisable!':'Can you name it?'}</h3><p>${isArtist?'Draw the lamp and help your colleagues score points. Every correct guess earns you an artist bonus.':'Watch the drawing appear live. You get points for guessing the family name correctly.'}</p>${guessForm}${tools}${reveal}</div>
     </div></div>
     <aside class="leaderboard-panel"><h3 class="leaderboard-heading">THE LEADERBOARD ✺</h3><p class="leaderboard-caption">LIVE RANKINGS</p><div class="scoreboard">${ordered.map((p,i)=>playerScoreMarkup(p,i)).join('')}</div></aside></div></section>`;
