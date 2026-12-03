@@ -10,7 +10,7 @@ const ROOT = path.join(__dirname, 'public');
 const ROUND_MS = 45_000;
 const REVEAL_MS = 6_000;
 const ROUND_COUNT = 10;
-const DRAW_MS=30000, CHOOSE_MS=15000;
+const DRAW_MS=90000, CHOOSE_MS=15000;
 const MODES=new Set(['pixel','sku','draw']);
 const MAX_PLAYERS = 20;
 const rooms = new Map();
