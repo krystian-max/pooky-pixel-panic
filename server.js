@@ -224,7 +224,11 @@ function publicState(room,player){
   const choices=choosing&&room.mode==='draw'&&player.id===room.artistId?(room.choices||[]).map((p,i)=>({name:p.name,family:p.family,image:'/api/choice-image/'+room.code+'/'+i+'?token='+player.token})):[];
   return {
     code:room.code, mode:room.mode, phase:room.phase, you:player.id, host:room.host, round:room.round+1,
-    total:totalRounds(room), roundSeconds:roundDuration(room)/1000, maxPlayers:MAX_PLAYERS, remaining:freshProducts(room).length, usedCount:room.used.size, endsAt:(playing||choosing)?room.endsAt:null, revealUntil:exposing?room.revealUntil:null, artistId:room.artistId||null, artistName:artist?.name||null, choices, selected:!!product, artistPrompt:room.mode==='draw'&&player.id===room.artistId&&playing?product?.family:null, drawLines:room.mode==='draw'?(room.drawLines||[]):[],
+    total:totalRounds(room), roundSeconds:roundDuration(room)/1000, maxPlayers:MAX_PLAYERS, remaining:freshProducts(room).length, usedCount:room.used.size, endsAt:(playing||choosing)?room.endsAt:null, revealUntil:exposing?room.revealUntil:null, artistId:room.artistId||null, artistName:artist?.name||null, choices, selected:!!product, artistPrompt:room.mode==='draw'&&player.id===room.artistId&&playing?product?.family:null,
+    artistReference:room.mode==='draw'&&playing&&player.id===room.artistId&&product
+      ?'/api/artist-reference/'+room.code+'/'+room.round+'?token='+encodeURIComponent(player.token)+'&v='+room.gameId
+      :null,
+    drawLines:room.mode==='draw'?(room.drawLines||[]):[],
     image:product?`/api/image/${room.code}/${room.round}?v=${room.gameId}`:null,
     revealOrder:room.revealOrder, answer:exposing?product?.name:null, answerFamily:exposing?product?.family:null,
     productUrl:exposing?product?.url||null:null, skuHint:room.mode==='sku'&&playing&&product?skuHint(product.sku,Math.max(0,(ROUND_MS-(room.endsAt-Date.now()))/1000)):null, skuAnswer:room.mode==='sku'&&exposing?product?.sku:null,
@@ -259,6 +263,7 @@ function closeRoom(room){
 function endRound(room){
   if(room.phase!=='playing')return;
   clearTimeout(room.roundTimer);
+  room.roundTimer=null;
   room.phase='reveal';
   const first=room.roundPlacements?.[0];
   room.roundWinner=first?.playerId||null;
@@ -346,6 +351,20 @@ async function handle(req,res){
     res.writeHead(200,{'content-type':item.mime,'cache-control':'public, max-age=60','x-content-type-options':'nosniff'});
     return res.end(item.image);
   }
+  // Private reference photo: available only to the artist during their active drawing turn.
+  // Other players must never see the answer before the reveal.
+  const referenceMatch=pathname.match(/^\/api\/artist-reference\/([A-Z0-9]{5})\/(\d+)$/);
+  if(req.method==='GET'&&referenceMatch){
+    const room=rooms.get(referenceMatch[1]),access=playerFor(u.searchParams.get('token'));
+    const index=Number(referenceMatch[2]);
+    if(!room||!access||access.room!==room||room.mode!=='draw'||
+       room.phase!=='playing'||access.player.id!==room.artistId||index!==room.round)
+      return fail(res,'Artist-only reference',403);
+    const item=room.deck?.[room.round];
+    if(!item)return fail(res,'Missing reference image',404);
+    res.writeHead(200,{'content-type':item.mime,'cache-control':'private, no-store','x-content-type-options':'nosniff'});
+    return res.end(item.image);
+  }
   // Only the nominated artist can view the three private product choices.
   if(req.method==='GET'&&pathname.startsWith('/api/choice-image/')){
     const pieces=pathname.split('/'),key=pieces[3],index=Number(pieces[4]);
@@ -396,7 +415,16 @@ async function handle(req,res){
     if(liveStream){streams.delete(player.token);try{liveStream.end();}catch{}}
     sessions.delete(player.token);
     room.players=room.players.filter(p=>p.token!==player.token);
-    if(room.mode==='draw'&&room.artistId===player.id){if(room.phase==='choosing'){beginDrawing(room,0);endRound(room);}else if(room.phase==='playing')endRound(room);}
+    if(room.mode==='draw'&&room.artistId===player.id){
+      if(room.phase==='choosing'){beginDrawing(room,0);endRound(room);}
+      else if(room.phase==='playing')endRound(room);
+    }else if(room.mode==='draw'&&room.phase==='playing'){
+      const guessers=room.players.filter(p=>p.id!==room.artistId);
+      if(guessers.length>0&&guessers.every(p=>p.roundPlace>0)){
+        clearTimeout(room.roundTimer);
+        room.roundTimer=setTimeout(()=>endRound(room),900);
+      }
+    }
     sendState(room);
     return reply(res,{ok:true});
   }
@@ -433,8 +461,18 @@ async function handle(req,res){
       room.roundPlacements.push({playerId:player.id,name:player.name,place,points});
     }
     room.guessEvent={seq:++room.guessSeq,playerId:player.id,guess:raw,correct,place,points,at:now};
-    // Never finish a round because of a correct answer: all 45 seconds must elapse.
     sendState(room);
+    if(room.mode==='draw'&&correct){
+      // The artist is not a guesser. Finish when every remaining non-artist
+      // participant has guessed correctly; wrong guesses do not count.
+      const guessers=room.players.filter(p=>p.id!==room.artistId);
+      if(guessers.length>0&&guessers.every(p=>p.roundPlace>0)){
+        // A short pause lets the final green score animation become visible.
+        clearTimeout(room.roundTimer);
+        room.roundTimer=setTimeout(()=>endRound(room),900);
+      }
+    }
+    // Pixel Panic and SKU Showdown always run to the end of their 45 seconds.
     return reply(res,{ok:true,correct,place,points});
   }
   if(pathname==='/api/select-product'){
