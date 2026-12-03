@@ -364,3 +364,41 @@ body{background:#fff;font-family:'Manrope','DM Sans',Arial,sans-serif;color:#171
   .draw-final-image.is-visible img{transition:none;transform:none;opacity:1}
   .draw-final-image.is-visible .image-answer-bubble{animation:none;opacity:1;transform:translate(-50%,0)}
 }
+
+
+/* Artist-only product reference: separate from the public drawing canvas. */
+.drawing-game .artist-reference{
+  box-sizing:border-box;
+  width:100%;
+  max-width:340px;
+  margin:3px 0 7px;
+  padding:10px;
+  background:#f7f6f1;
+  border:1px solid #dfdfd9;
+  border-radius:3px;
+}
+.drawing-game .artist-reference figcaption{
+  display:block;
+  margin-bottom:9px;
+  color:#377d7c;
+  font-size:10px;
+  font-weight:800;
+  line-height:1.4;
+  letter-spacing:.8px;
+}
+.drawing-game .artist-reference img{
+  display:block;
+  box-sizing:border-box;
+  width:100%;
+  max-width:100%;
+  height:auto;
+  max-height:245px;
+  aspect-ratio:1/1;
+  object-fit:contain;
+  object-position:center;
+  background:white;
+}
+@media(max-width:760px){
+  .drawing-game .artist-reference{max-width:100%;padding:8px}
+  .drawing-game .artist-reference img{max-height:230px}
+}
