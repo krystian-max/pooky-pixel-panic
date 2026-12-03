@@ -200,12 +200,21 @@ function withinOneEdit(a,b){
   return edits+(a.length-i)+(b.length-j)<=1;
 }
 const identity=item=>norm(item.family);
-function freshProducts(room){
+function eligibleProducts(room){
   const pool=room.useCustom&&room.custom.length>=ROUND_COUNT&&room.mode!=='sku'?room.custom:BANK;
-  return pool.filter(item=>!room.used.has(identity(item))&&(room.mode!=='sku'||Boolean(item.sku)));
+  // A match needs unique product families, not merely different colour variants.
+  const unique=new Map();
+  for(const item of pool){
+    const key=identity(item);
+    if(key&&(!room.mode||room.mode!=='sku'||item.sku)&&!unique.has(key))unique.set(key,item);
+  }
+  return [...unique.values()];
+}
+function freshProducts(room){
+  return eligibleProducts(room).filter(item=>!room.used.has(identity(item)));
 }
 const totalRounds=room=>room.mode==='draw'?(room.drawOrder?.length||room.players.length*2):ROUND_COUNT;
-const requiredProducts=room=>totalRounds(room);
+const requiredProducts=room=>room.mode==='draw'?room.players.length*2:ROUND_COUNT;
 const roundDuration=room=>room.mode==='draw'?DRAW_MS:ROUND_MS;
 const skuNorm=val=>String(val||'').replace(/[^a-z0-9]/gi,'').toUpperCase();
 const skuHint=(sku,elapsed)=>{
@@ -224,7 +233,7 @@ function publicState(room,player){
   const choices=choosing&&room.mode==='draw'&&player.id===room.artistId?(room.choices||[]).map((p,i)=>({name:p.name,family:p.family,image:'/api/choice-image/'+room.code+'/'+i+'?token='+player.token})):[];
   return {
     code:room.code, mode:room.mode, phase:room.phase, you:player.id, host:room.host, round:room.round+1,
-    total:totalRounds(room), roundSeconds:roundDuration(room)/1000, maxPlayers:MAX_PLAYERS, remaining:freshProducts(room).length, usedCount:room.used.size, endsAt:(playing||choosing)?room.endsAt:null, revealUntil:exposing?room.revealUntil:null, artistId:room.artistId||null, artistName:artist?.name||null, choices, selected:!!product, artistPrompt:room.mode==='draw'&&player.id===room.artistId&&playing?product?.family:null,
+    total:totalRounds(room), roundSeconds:roundDuration(room)/1000, maxPlayers:MAX_PLAYERS, remaining:freshProducts(room).length, eligibleCount:eligibleProducts(room).length, usedCount:room.used.size, endsAt:(playing||choosing)?room.endsAt:null, revealUntil:exposing?room.revealUntil:null, artistId:room.artistId||null, artistName:artist?.name||null, choices, selected:!!product, artistPrompt:room.mode==='draw'&&player.id===room.artistId&&playing?product?.family:null,
     artistReference:room.mode==='draw'&&playing&&player.id===room.artistId&&product
       ?'/api/artist-reference/'+room.code+'/'+room.round+'?token='+encodeURIComponent(player.token)+'&v='+room.gameId
       :null,
@@ -294,7 +303,13 @@ function startRound(room){
   if(room.mode==='draw'){
     while(room.round<room.drawOrder.length-1&&!room.players.some(p=>p.id===room.drawOrder[room.round]))room.round++;
     room.artistId=room.drawOrder[room.round];
-    room.choices=shuffle(freshProducts(room)).slice(0,3);
+    const available=freshProducts(room);
+    // When restarting a spent catalogue, show as-yet-unplayed options first
+    // and avoid products from the immediately preceding match when possible.
+    const priority=shuffle(available.filter(item=>room.priorityFresh?.has(identity(item))));
+    const older=shuffle(available.filter(item=>!room.priorityFresh?.has(identity(item))&&!room.recentAvoid?.has(identity(item))));
+    const recent=shuffle(available.filter(item=>!room.priorityFresh?.has(identity(item))&&room.recentAvoid?.has(identity(item))));
+    room.choices=[...priority,...older,...recent].slice(0,3);
     if(!room.choices.length){room.phase='finished';sendState(room);return;}
     room.phase='choosing';room.endsAt=Date.now()+CHOOSE_MS;
     room.roundTimer=setTimeout(()=>beginDrawing(room,0),CHOOSE_MS);
@@ -307,19 +322,51 @@ function startRound(room){
 }
 function startGame(room){
   cancelTimers(room);
-  room.players.forEach(p=>{p.score=0;p.wins=0;p.lastGuess=0;p.roundPlace=0;p.roundPoints=0;});
+  const needed=requiredProducts(room);
+  const catalogue=eligibleProducts(room);
+  if(catalogue.length<needed){
+    throw Error('This mode requires '+needed+' unique products, but only '+catalogue.length+' are available.');
+  }
+  const unseen=shuffle(catalogue.filter(item=>!room.used.has(identity(item))));
+  const recycled=unseen.length<needed;
+  // Preserve the immediately previous round set when we have to reuse older
+  // items. Avoid those families first, then reshuffle the completed catalogue.
+  const recent=new Set(room.deck?.filter(Boolean).map(identity)||[]);
+  if(!recent.size){
+    for(const family of [...room.used].slice(-Math.min(needed,20)))recent.add(family);
+  }
+  room.recentAvoid=recycled?recent:new Set();
+  room.priorityFresh=recycled?new Set(unseen.map(identity)):new Set();
   if(room.mode==='draw'){
+    if(recycled)room.used.clear();
     const first=shuffle(room.players.map(p=>p.id)),second=shuffle(room.players.map(p=>p.id));
-    if(first.length>1&&first[first.length-1]===second[0]){const t=second[0];second[0]=second[1];second[1]=t;}
+    if(first.length>1&&first[first.length-1]===second[0]){
+      const t=second[0];second[0]=second[1];second[1]=t;
+    }
     room.drawOrder=[...first,...second];
-  }else room.drawOrder=[];
-  const needed=requiredProducts(room),available=freshProducts(room);
-  if(available.length<needed)throw Error('Not enough fresh products to start this mode.');
-  room.deck=room.mode==='draw'?new Array(needed).fill(null):shuffle(available).slice(0,needed);
-  if(room.mode!=='draw')for(const item of room.deck)room.used.add(identity(item));
+    room.deck=new Array(needed).fill(null);
+  }else{
+    room.drawOrder=[];
+    let selected;
+    if(recycled){
+      const old=catalogue.filter(item=>room.used.has(identity(item)));
+      const older=shuffle(old.filter(item=>!recent.has(identity(item))));
+      const recentOlder=shuffle(old.filter(item=>recent.has(identity(item))));
+      // Include all remaining unseen products, then use the least-recent
+      // older families to fill this match. No repeats within a match.
+      selected=[...unseen,...older,...recentOlder].slice(0,needed);
+      room.used.clear();
+    }else{
+      selected=unseen.slice(0,needed);
+    }
+    room.deck=shuffle(selected);
+    for(const item of room.deck)room.used.add(identity(item));
+  }
+  room.players.forEach(p=>{p.score=0;p.wins=0;p.lastGuess=0;p.roundPlace=0;p.roundPoints=0;});
   room.gameId=token().slice(0,8);room.history=[];room.round=-1;
   room.guessSeq=0;room.guessEvent=null;room.roundPlacements=[];room.artistId=null;
   startRound(room);
+  return {recycled,usedFamilies:[...room.used]};
 }
 function fail(res,err,status=400){reply(res,{ok:false,error:err},status);}
 function reply(res,value,status=200){const body=JSON.stringify(value);res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','access-control-allow-origin':'*'});res.end(body);}
@@ -432,8 +479,9 @@ async function handle(req,res){
     if(player.id!==room.host)return fail(res,'Only the host can start a game.');
     if(room.players.length<2)return fail(res,'Invite at least one other player first.');
     if(!['lobby','finished'].includes(room.phase))return fail(res,'Game already in progress.');
-    if(freshProducts(room).length<requiredProducts(room))return fail(res,`Only ${freshProducts(room).length} new products remain for ${room.mode}; need ${requiredProducts(room)}. Reset product history when exhausted.`);
-    startGame(room);return reply(res,{ok:true});
+    if(eligibleProducts(room).length<requiredProducts(room))return fail(res,`This mode needs ${requiredProducts(room)} distinct products but only ${eligibleProducts(room).length} are available.`);
+    const selection=startGame(room);
+    return reply(res,{ok:true,historyReset:selection.recycled,usedFamilies:selection.usedFamilies});
   }
   if(pathname==='/api/guess'){
     if(room.phase!=='playing')return fail(res,'Round is not accepting guesses.');
