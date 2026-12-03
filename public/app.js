@@ -138,21 +138,23 @@ function lobbyMarkup(){
   const youHost=state.you===state.host;
   const full=state.players.length>=state.maxPlayers;
   const need=state.mode==='draw'?state.players.length*2:10;
-  const canStart=state.players.length>=2&&state.remaining>=need&&!state.catalogueLoading;
+  const enoughProducts=(state.eligibleCount??state.catalogueCount)>=need;
+  const recycling=state.remaining<need&&enoughProducts;
+  const canStart=state.players.length>=2&&enoughProducts&&!state.catalogueLoading;
   return `<section class="lobby"><div class="lobby-heading"><div class="eyebrow">YOUR GAME IS READY</div><h1>Bring on the <span style="color:var(--orange)">rivalry.</span></h1><p>Mode: <b>${state.mode==='sku'?'SKU Showdown':state.mode==='draw'?'Pooky Pictionary':'Pixel Panic'}</b> · Share your room code and get guessing.</p></div>
     <div class="lobby-grid"><div class="panel">
       <div class="panel-label">YOUR PRIVATE GAME CODE</div><div class="room-code">${escapeHtml(state.code)}</div>
       <div class="lobby-actions"><button class="btn btn-primary" id="copy-invite">↗ Copy invite link</button><button class="btn btn-white" id="copy-code">Copy code</button></div>
       <p class="room-note">Send the link to your colleagues. They enter a nickname and join from their own device. Everyone sees the same round and timer.</p>
-      <div class="hint-card"><strong>✦ ${state.mode==='sku'?'SKU SHOWDOWN':state.mode==='draw'?'POOKY PICTIONARY':'PIXEL PANIC'}</strong><br>${state.mode==='sku'?'See the product image clearly, type its exact UK product code, and use the hints as the clock ticks down.':state.mode==='draw'?'Everybody draws twice. The artist chooses one of three secret products and has 30 seconds to draw it while everyone else guesses.':'Pictures sharpen as the 45 seconds tick down. Type the product family name to score. One-letter typos count.'}</div>
+      <div class="hint-card"><strong>✦ ${state.mode==='sku'?'SKU SHOWDOWN':state.mode==='draw'?'POOKY PICTIONARY':'PIXEL PANIC'}</strong><br>${state.mode==='sku'?'See the product image clearly, type its exact UK product code, and use the hints as the clock ticks down.':state.mode==='draw'?'Everybody draws twice. The artist chooses one of three secret products and has 90 seconds to draw it while everyone else guesses.':'Pictures sharpen as the 45 seconds tick down. Type the product family name to score. One-letter typos count.'}</div>
     </div><div class="panel"><div class="panel-label">PLAYERS · ${state.players.length}/${state.maxPlayers}</div><h2>In the room</h2>
       <div class="players-list">${state.players.map((p,i)=>`<div class="player-entry"><span class="avatar p${i+1}">${escapeHtml(p.name.slice(0,1).toUpperCase())}</span><div class="player-meta"><b>${escapeHtml(p.name)} ${state.you===p.id?'(you)':''}</b><span>${i===0?'Game host':'Player '+(i+1)}</span></div><span class="online ${p.online?'':'waiting'}">${p.online?'● READY':'CONNECTING'}</span></div>`).join('')}
       ${!full?`<div class="player-entry" style="border:2px dashed #ddd0c8;background:#fff"><span class="avatar" style="background:#f1ebeb;color:#b3a6a7">?</span><div class="player-meta"><b>Waiting for more players</b><span>Send the invite link...</span></div><span class="online waiting">◌ EMPTY</span></div>`:''}</div>
-      ${youHost?`<button class="btn btn-dark" id="start-game" ${canStart?'':'disabled'} style="width:100%">${canStart?'Let’s play! →':state.players.length<2?'Waiting for another player...':state.catalogueLoading?'Preparing products...':'Not enough unused products'}</button>`:`<button class="btn btn-dark" disabled style="width:100%">The host will start the game...</button>`}
-      <p class="statusline">${state.catalogueLoading?'⏳ Fetching Pooky product photography...':'✓ Product catalogue checked.'} ${state.photos} / ${state.catalogueCount} real product photos loaded. ${state.photos<10?'Illustrated placeholders are used where photos cannot load.':''} <br><b>${state.remaining} unseen products available for a new match.</b></p>
+      ${youHost?`<button class="btn btn-dark" id="start-game" ${canStart?'':'disabled'} style="width:100%">${canStart?(recycling?'Start game with refreshed products ↻':'Let’s play! →'):state.players.length<2?'Waiting for another player...':state.catalogueLoading?'Preparing products...':'Not enough products for this mode'}</button>`:`<button class="btn btn-dark" disabled style="width:100%">The host will start the game...</button>`}
+      <p class="statusline">${state.catalogueLoading?'⏳ Fetching Pooky product photography...':'✓ Product catalogue checked.'} ${state.photos} / ${state.catalogueCount} real product photos loaded. ${state.photos<10?'Illustrated placeholders are used where photos cannot load.':''} <br><b>${state.remaining} unused products remain.</b> ${recycling?'The game will automatically reuse older products to make a fresh random match, favouring products you have not seen recently.':'Each new match uses a freshly shuffled selection.'}</p>
     </div></div>
     ${youHost?`<details class="panel upload-panel"><summary>📷 Want to use your own Pooky product photos instead?</summary><p>Select 10 or more JPG, PNG or WebP files from your computer. Use filenames like <b>Trindle.jpg</b>, <b>Freya.jpg</b> or <b>Aspen.jpg</b> — the filename becomes the product name/accepted answer. This is ideal for a game using your studio product imagery. Uploaded photos are kept temporarily on this server and disappear if it restarts.</p><input type="file" class="filefield" id="upload-files" multiple accept="image/jpeg,image/png,image/webp"/><div class="upload-progress" id="upload-progress">${state.uploads} photo${state.uploads===1?'':'s'} uploaded</div>${state.uploads>=10?`<label class="choice"><input type="checkbox" id="use-custom" ${state.useCustom?'checked':''}/> Use my uploaded images for the next game</label>`:''}</details>`:''}
-      ${youHost&&state.remaining<need?'<button class="btn btn-white" id="reset-used">Reset product history (allow repeats again)</button>':''}
+      ${youHost&&recycling?'<p class="room-note">No reset needed — the catalogue cycles automatically when you run low.</p>':''}
     </section>`;
 }
 const playerScoreMarkup=(p,i)=>`<div class="scorebox ${i===0?'leader':''} ${p.id===state.you?'your-score':''}" data-player-id="${escapeHtml(p.id)}"><span class="score-rank">#${i+1}</span><span class="avatar">${escapeHtml(p.name[0].toUpperCase())}</span><div class="score-content"><div class="score-name">${escapeHtml(p.name)}${p.id===state.you?' (you)':''}</div><div class="score-points">${p.score.toLocaleString('en-GB')}</div><div class="round-rank">${p.roundPlace?`${ordinal(p.roundPlace)} · +${p.roundPoints}`:'Still guessing'}</div></div></div>`;
@@ -237,13 +239,14 @@ function endMarkup(){
   const list=[...state.players].sort((a,b)=>b.score-a.score||b.wins-a.wins);
   const winners=list.filter(p=>p.score===list[0].score);
   const tied=winners.length>1;
-  const hasNext=state.remaining>=state.total;
+  const hasNext=(state.eligibleCount??state.catalogueCount)>=state.total;
+  const recycling=state.remaining<state.total&&hasNext;
   const youHost=state.you===state.host;
   return `<section class="end"><div class="eyebrow" style="justify-content:center">THE FINAL SCORE IS IN.</div><h1>Game <span style="color:var(--orange)">over!</span></h1><p>${tied?'A tie at the top!':'The game has finished. The winner is...'}</p>
     <div class="winner-hero"><small>${tied?'🏆 JOINT CHAMPIONS':'🏆 THE PIXEL PANIC CHAMPION'}</small><strong>${escapeHtml(tied?winners.map(p=>p.name).join(' & '):winners[0].name)}</strong><p style="margin-top:12px">${tied?'A seriously close game!':'A true Pooky product expert. Respect.'}</p></div>
     <div class="result-scores">${list.map((p,i)=>`<div><small>#${i+1}</small> <span style="font-weight:800;font-size:14px">${escapeHtml(p.name)}</span><b>${p.score.toLocaleString('en-GB')}</b><span style="font-size:12px;color:#93888e">${p.wins} rounds won</span></div>`).join('')}</div>
-    <p class="stock-note">${state.remaining} previously unseen products left in this catalogue. Rematches never reuse a product name until you explicitly reset the history.</p>
-    ${youHost?`${hasNext?'<button id="play-again" class="btn btn-primary" style="font-size:16px;padding:17px 28px">Play again with NEW products ↗</button>':'<p class="limit-note">Not enough fresh products remain for this mode. Reset history to play again.</p>'} <button id="reset-used" class="btn btn-white" style="margin-left:8px">Reset product history & allow repeats</button>`:'<p style="font-size:14px">Waiting for the host to start a rematch...</p>'}
+    <p class="stock-note">${state.remaining} unused products remain. ${recycling?'The next match will automatically recycle older products while prioritising ones you have not seen recently.':'The next match will use a new random selection without repeating products.'}</p>
+    ${youHost?`${hasNext?'<button id="play-again" class="btn btn-primary" style="font-size:16px;padding:17px 28px">Play again with randomly picked products ↗</button>':'<p class="limit-note">This mode needs more distinct products than the current catalogue contains.</p>'} <button id="reset-used" class="btn btn-white" style="margin-left:8px">Reset product history & allow repeats</button>`:'<p style="font-size:14px">Waiting for the host to start a rematch...</p>'}
     <div class="history"><h3>The round-by-round results</h3>${state.results.map(r=>`<div class="history-row"><span>ROUND ${r.round}</span><strong>${escapeHtml(r.answer)}</strong><span>${r.winner?'🏅 '+escapeHtml(r.winner):'No winner'}</span></div>`).join('')}</div>
     <button class="btn btn-white exit-room-button" style="margin-top:26px">${youHost?'Cancel game & return to menu':'Leave game & return to menu'}</button></section>`;
 }
@@ -266,6 +269,15 @@ function render(force=false){
   if(view==='game'&&state.phase==='playing')$('#guess-input')?.focus({preventScroll:true});
   updateScores();updateClock();
 }
+async function startMatch(){
+  const result=await api('start');
+  if(result.historyReset){
+    // A new catalogue cycle has begun. Replace the previous cycle's
+    // browser history, otherwise a newly created room would still be blocked.
+    localStorage.setItem(usedKey,JSON.stringify(result.usedFamilies||[]));
+    toast('Catalogue refreshed! A new random match is starting with older products where needed.');
+  }
+}
 function attachEvents(view){
   document.querySelectorAll('.exit-room-button').forEach(button=>{button.onclick=()=>safe(leaveCurrentRoom);});
   if(view==='intro'){
@@ -275,7 +287,7 @@ function attachEvents(view){
   if(view==='lobby'){
     $('#copy-code').onclick=()=>copy(state.code);
     $('#copy-invite').onclick=()=>copy(`${location.origin}/?room=${state.code}`);
-    const start=$('#start-game');if(start)start.onclick=()=>safe(async()=>{await api('start');});
+    const start=$('#start-game');if(start)start.onclick=()=>safe(startMatch);
     const files=$('#upload-files');if(files)files.onchange=()=>uploadFiles(files.files);
     const custom=$('#use-custom');if(custom)custom.onchange=()=>safe(async()=>{await api('catalogue',{custom:custom.checked});toast(custom.checked?'Your photos selected.':'Pooky catalogue selected.');});
   }
@@ -291,7 +303,7 @@ function attachEvents(view){
     });
   }
   if(view==='finished'){
-    const again=$('#play-again');if(again)again.onclick=()=>safe(async()=>{await api('start');});
+    const again=$('#play-again');if(again)again.onclick=()=>safe(startMatch);
   }
 }
 async function copy(text){try{await navigator.clipboard.writeText(text);toast('Copied to clipboard ✓');}catch{window.prompt('Copy this:',text);}}
