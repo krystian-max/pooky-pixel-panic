@@ -488,3 +488,27 @@ body{background:#fff;font-family:'Manrope','DM Sans',Arial,sans-serif;color:#171
   .drawing-length-controls{gap:12px}
   .drawing-length-controls select{min-width:124px}
 }
+
+
+/* Room chat — shared across Pixel Panic, SKU Showdown and Pooky Pictionary. */
+.lobby-chat{margin-top:19px;padding:24px 29px 20px;background:#fff}
+.lobby-chat-header{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:16px}
+.lobby-chat-header .panel-label{margin-bottom:5px;color:#178f97}
+.lobby-chat-header h2{font:700 clamp(19px,2vw,25px)/1.3 'Manrope',sans-serif;letter-spacing:-.6px;margin:0}
+.lobby-chat-live{white-space:nowrap;background:#e8f6f0;color:#27774d;font-weight:800;letter-spacing:1px;font-size:10px;padding:7px 11px}
+.lobby-chat-log{box-sizing:border-box;display:flex;flex-direction:column;gap:11px;min-height:120px;max-height:250px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;background:#fbfaf7;border:1px solid #eee9df;padding:17px}
+.chat-empty{margin:auto;color:#908783;font-size:13px;text-align:center}
+.chat-message{width:fit-content;max-width:min(90%,710px);align-self:flex-start;box-sizing:border-box;padding:10px 13px 11px;background:#fff;border:1px solid #e7e3dc;overflow-wrap:anywhere}
+.chat-message.chat-mine{align-self:flex-end;background:#eaf7f5;border-color:#cce7e2}
+.chat-message-meta{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-bottom:5px}
+.chat-message-meta strong{font-size:11px;line-height:1.3;color:#17575e}
+.chat-message-meta time{color:#9b948f;font-size:10px}
+.chat-host{font-size:9px;font-weight:800;letter-spacing:.5px;color:#0e8f9e;background:#e8f8f8;padding:2px 5px}
+.chat-message p{font-size:13px;line-height:1.45;color:#333;margin:0;white-space:pre-wrap}
+.lobby-chat-form{display:flex;gap:9px;margin-top:13px;align-items:stretch}
+.lobby-chat-form .field{min-width:0;flex:1;border-radius:0;background:#fff;font-size:13px;font-weight:500}
+.lobby-chat-form .btn{border-radius:0;min-width:96px;flex-shrink:0}
+.lobby-chat-form .btn:disabled{opacity:.55;cursor:wait}
+.lobby-chat-note{color:#97908a;font-size:11px;line-height:1.4;margin:10px 0 0}
+.chat-sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+@media(max-width:760px){.lobby-chat{padding:19px 15px}.lobby-chat-log{max-height:270px;padding:11px}.lobby-chat-header{align-items:flex-start}.lobby-chat-header h2{font-size:19px}.chat-message{max-width:96%}.lobby-chat-form .btn{min-width:73px;padding:11px 13px}.lobby-chat-form .field{padding:11px 12px}.lobby-chat-note{font-size:10px}}
