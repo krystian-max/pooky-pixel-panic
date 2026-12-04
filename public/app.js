@@ -134,10 +134,23 @@ function introMarkup(){
   </div>
   <section class="collection-strip"><div><div class="collection-eyebrow">LET THE GAMES BEGIN</div><h2>A bright idea, <i>isn't it?</i></h2><p>Watch the pixels clear, type the product name, and climb the leaderboard.</p></div><div class="collection-photos"><img src="/api/showcase/3" alt="Decorative Pooky lighting"><img src="/api/showcase/4" alt="Decorative Pooky lighting"><img src="/api/showcase/5" alt="Decorative Pooky lighting"></div></section>`;
 }
+function drawingSettingsMarkup(youHost,enoughProducts){
+  if(state.mode!=='draw')return '';
+  const turns=state.drawTurns||2;
+  const picker=youHost
+    ? `<select id="drawing-turns" aria-label="Drawing rounds per player">${[1,2,3].map(n=>`<option value="${n}" ${n===turns?'selected':''}>${n} ${n===1?'round':'rounds'}</option>`).join('')}</select>`
+    : `<span class="drawing-length-selected">${turns} ${turns===1?'round':'rounds'}</span>`;
+  return `<div class="drawing-length-panel">
+    <div class="drawing-length-header"><strong>✎ GAME LENGTH</strong><span>${youHost?'HOST SETTINGS':'SET BY HOST'}</span></div>
+    <div class="drawing-length-controls"><label ${youHost?'for="drawing-turns"':''}>Rounds per player</label>${picker}</div>
+    <div class="drawing-length-total"><strong>${state.players.length*turns} total drawing rounds</strong><span>with ${state.players.length} ${state.players.length===1?'player':'players'}</span></div>
+    ${!enoughProducts?`<p class="drawing-length-warning">Only ${state.eligibleCount??state.catalogueCount} different products are available. Choose fewer rounds per player to start.</p>`:''}
+  </div>`;
+}
 function lobbyMarkup(){
   const youHost=state.you===state.host;
   const full=state.players.length>=state.maxPlayers;
-  const need=state.mode==='draw'?state.players.length*2:10;
+  const need=state.mode==='draw'?state.players.length*(state.drawTurns||2):10;
   const enoughProducts=(state.eligibleCount??state.catalogueCount)>=need;
   const recycling=state.remaining<need&&enoughProducts;
   const canStart=state.players.length>=2&&enoughProducts&&!state.catalogueLoading;
@@ -146,7 +159,8 @@ function lobbyMarkup(){
       <div class="panel-label">YOUR PRIVATE GAME CODE</div><div class="room-code">${escapeHtml(state.code)}</div>
       <div class="lobby-actions"><button class="btn btn-primary" id="copy-invite">↗ Copy invite link</button><button class="btn btn-white" id="copy-code">Copy code</button></div>
       <p class="room-note">Send the link to your colleagues. They enter a nickname and join from their own device. Everyone sees the same round and timer.</p>
-      <div class="hint-card"><strong>✦ ${state.mode==='sku'?'SKU SHOWDOWN':state.mode==='draw'?'POOKY PICTIONARY':'PIXEL PANIC'}</strong><br>${state.mode==='sku'?'See the product image clearly, type its exact UK product code, and use the hints as the clock ticks down.':state.mode==='draw'?'Everybody draws twice. The artist chooses one of three secret products and has 90 seconds to draw it while everyone else guesses.':'Pictures sharpen as the 45 seconds tick down. Type the product family name to score. One-letter typos count.'}</div>
+      <div class="hint-card"><strong>✦ ${state.mode==='sku'?'SKU SHOWDOWN':state.mode==='draw'?'POOKY PICTIONARY':'PIXEL PANIC'}</strong><br>${state.mode==='sku'?'See the product image clearly, type its exact UK product code, and use the hints as the clock ticks down.':state.mode==='draw'?`Each player draws ${state.drawTurns||2} time${(state.drawTurns||2)===1?'':'s'}. The artist chooses one of three secret products and has up to 90 seconds to draw it while everyone else guesses.`:'Pictures sharpen as the 45 seconds tick down. Type the product family name to score. One-letter typos count.'}</div>
+      ${drawingSettingsMarkup(youHost,enoughProducts)}
     </div><div class="panel"><div class="panel-label">PLAYERS · ${state.players.length}/${state.maxPlayers}</div><h2>In the room</h2>
       <div class="players-list">${state.players.map((p,i)=>`<div class="player-entry"><span class="avatar p${i+1}">${escapeHtml(p.name.slice(0,1).toUpperCase())}</span><div class="player-meta"><b>${escapeHtml(p.name)} ${state.you===p.id?'(you)':''}</b><span>${i===0?'Game host':'Player '+(i+1)}</span></div><span class="online ${p.online?'':'waiting'}">${p.online?'● READY':'CONNECTING'}</span></div>`).join('')}
       ${!full?`<div class="player-entry" style="border:2px dashed #ddd0c8;background:#fff"><span class="avatar" style="background:#f1ebeb;color:#b3a6a7">?</span><div class="player-meta"><b>Waiting for more players</b><span>Send the invite link...</span></div><span class="online waiting">◌ EMPTY</span></div>`:''}</div>
@@ -253,7 +267,7 @@ function endMarkup(){
 
 function render(force=false){
   const view=state?(state.phase==='lobby'?'lobby':state.phase==='finished'?'finished':'game'):'intro';
-  const activityKey=state?`${state.players.map(p=>`${p.id}:${p.online}:${view==='lobby'?p.score:0}`).join('|')}:${state.uploads}:${state.photos}:${state.catalogueLoading}:${state.remaining}:${state.usedCount}`:'';
+  const activityKey=state?`${state.players.map(p=>`${p.id}:${p.online}:${view==='lobby'?p.score:0}`).join('|')}:${state.drawTurns}:${state.total}:${state.eligibleCount}:${state.uploads}:${state.photos}:${state.catalogueLoading}:${state.remaining}:${state.usedCount}`:'';
   const key=state?`${view}:${state.code}:${state.round}:${state.phase}:${state.gameId}`:view;
   if(!force&&key===lastView&&activityKey===lastActivityKey)return;
   lastView=key;lastActivityKey=activityKey;
@@ -287,6 +301,7 @@ function attachEvents(view){
   if(view==='lobby'){
     $('#copy-code').onclick=()=>copy(state.code);
     $('#copy-invite').onclick=()=>copy(`${location.origin}/?room=${state.code}`);
+    const drawingTurns=$('#drawing-turns');if(drawingTurns)drawingTurns.onchange=()=>safe(async()=>{await api('draw-settings',{turns:Number(drawingTurns.value)});});
     const start=$('#start-game');if(start)start.onclick=()=>safe(startMatch);
     const files=$('#upload-files');if(files)files.onchange=()=>uploadFiles(files.files);
     const custom=$('#use-custom');if(custom)custom.onchange=()=>safe(async()=>{await api('catalogue',{custom:custom.checked});toast(custom.checked?'Your photos selected.':'Pooky catalogue selected.');});
