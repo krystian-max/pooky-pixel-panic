@@ -244,6 +244,8 @@ function publicState(room,player){
     winner:exposing?room.roundWinner:null,
     players:room.players.map(p=>({id:p.id,name:p.name,score:p.score,wins:p.wins,online:p.online,roundPlace:p.roundPlace||0,roundPoints:p.roundPoints||0})),
     guessEvent:room.guessEvent||null, placements:room.roundPlacements||[],
+    chatSeq:room.phase==='lobby'?(room.chatSeq||0):0,
+    chatMessages:room.phase==='lobby'?(room.chat||[]).slice(-75):[],
     photos:loadedPhotos, catalogueCount:BANK.length, catalogueLoading:loading,
     source:room.deck?.[room.round]?.photo?'photo':'illustration',
     uploads:room.custom.length, useCustom:room.useCustom, gameId:room.gameId,
@@ -443,7 +445,7 @@ async function handle(req,res){
     let key;do{key=code();}while(rooms.has(key));
     const tok=token(),player={id:'P1',name,token:tok,score:0,wins:0,online:false,lastGuess:0};
     const excludes=Array.isArray(b.seen)?b.seen.slice(0,500).filter(v=>typeof v==='string').map(v=>norm(v.slice(0,100))).filter(Boolean):[];
-    const room={code:key,host:'P1',players:[player],phase:'lobby',round:-1,deck:[],history:[],custom:[],useCustom:false,used:new Set(excludes),mode:MODES.has(b.mode)?b.mode:'pixel',drawTurns:2,gameId:'0',guessSeq:0,guessEvent:null,roundPlacements:[],createdAt:Date.now()};
+    const room={code:key,host:'P1',players:[player],phase:'lobby',round:-1,deck:[],history:[],custom:[],useCustom:false,used:new Set(excludes),mode:MODES.has(b.mode)?b.mode:'pixel',drawTurns:2,chat:[],chatSeq:0,gameId:'0',guessSeq:0,guessEvent:null,roundPlacements:[],createdAt:Date.now()};
     rooms.set(key,room);sessions.set(tok,key);return reply(res,{ok:true,token:tok,state:publicState(room,player)});
   }
   if(pathname==='/api/join'){
@@ -482,6 +484,20 @@ async function handle(req,res){
     }
     sendState(room);
     return reply(res,{ok:true});
+  }
+  if(pathname==='/api/chat'){
+    if(room.phase!=='lobby')return fail(res,'Lobby chat is available before the game starts.',409);
+    const raw=String(b.message||'').replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim();
+    if(!raw)return fail(res,'Type a message before sending.');
+    if([...raw].length>240)return fail(res,'Messages must be 240 characters or fewer.');
+    const now=Date.now();
+    if(now-(player.lastChatAt||0)<750)return fail(res,'Please wait a moment before sending again.',429);
+    player.lastChatAt=now;
+    const item={seq:++room.chatSeq,playerId:player.id,name:player.name,message:raw,at:now};
+    room.chat.push(item);
+    if(room.chat.length>75)room.chat.shift();
+    sendState(room);
+    return reply(res,{ok:true,seq:item.seq});
   }
   if(pathname==='/api/draw-settings'){
     if(room.mode!=='draw')return fail(res,'These settings only apply to Pooky Pictionary.',400);
