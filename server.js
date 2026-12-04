@@ -213,8 +213,8 @@ function eligibleProducts(room){
 function freshProducts(room){
   return eligibleProducts(room).filter(item=>!room.used.has(identity(item)));
 }
-const totalRounds=room=>room.mode==='draw'?(room.drawOrder?.length||room.players.length*2):ROUND_COUNT;
-const requiredProducts=room=>room.mode==='draw'?room.players.length*2:ROUND_COUNT;
+const totalRounds=room=>room.mode==='draw'?(room.drawOrder?.length||room.players.length*room.drawTurns):ROUND_COUNT;
+const requiredProducts=room=>room.mode==='draw'?room.players.length*room.drawTurns:ROUND_COUNT;
 const roundDuration=room=>room.mode==='draw'?DRAW_MS:ROUND_MS;
 const skuNorm=val=>String(val||'').replace(/[^a-z0-9]/gi,'').toUpperCase();
 const skuHint=(sku,elapsed)=>{
@@ -232,7 +232,7 @@ function publicState(room,player){
   const artist=room.players.find(p=>p.id===room.artistId);
   const choices=choosing&&room.mode==='draw'&&player.id===room.artistId?(room.choices||[]).map((p,i)=>({name:p.name,family:p.family,image:'/api/choice-image/'+room.code+'/'+i+'?token='+player.token})):[];
   return {
-    code:room.code, mode:room.mode, phase:room.phase, you:player.id, host:room.host, round:room.round+1,
+    code:room.code, mode:room.mode, drawTurns:room.drawTurns||2, phase:room.phase, you:player.id, host:room.host, round:room.round+1,
     total:totalRounds(room), roundSeconds:roundDuration(room)/1000, maxPlayers:MAX_PLAYERS, remaining:freshProducts(room).length, eligibleCount:eligibleProducts(room).length, usedCount:room.used.size, endsAt:(playing||choosing)?room.endsAt:null, revealUntil:exposing?room.revealUntil:null, artistId:room.artistId||null, artistName:artist?.name||null, choices, selected:!!product, artistPrompt:room.mode==='draw'&&player.id===room.artistId&&playing?product?.family:null,
     artistReference:room.mode==='draw'&&playing&&player.id===room.artistId&&product
       ?'/api/artist-reference/'+room.code+'/'+room.round+'?token='+encodeURIComponent(player.token)+'&v='+room.gameId
@@ -339,11 +339,19 @@ function startGame(room){
   room.priorityFresh=recycled?new Set(unseen.map(identity)):new Set();
   if(room.mode==='draw'){
     if(recycled)room.used.clear();
-    const first=shuffle(room.players.map(p=>p.id)),second=shuffle(room.players.map(p=>p.id));
-    if(first.length>1&&first[first.length-1]===second[0]){
-      const t=second[0];second[0]=second[1];second[1]=t;
+    // Every participant gets exactly the chosen number of turns.
+    // Shuffle each pass and avoid the same artist drawing at the end
+    // of one pass and immediately at the start of the next.
+    const order=[];
+    for(let pass=0;pass<room.drawTurns;pass++){
+      const shuffled=shuffle(room.players.map(p=>p.id));
+      if(shuffled.length>1&&order.length&&shuffled[0]===order[order.length-1]){
+        const swapIndex=shuffled.findIndex(id=>id!==order[order.length-1]);
+        [shuffled[0],shuffled[swapIndex]]=[shuffled[swapIndex],shuffled[0]];
+      }
+      order.push(...shuffled);
     }
-    room.drawOrder=[...first,...second];
+    room.drawOrder=order;
     room.deck=new Array(needed).fill(null);
   }else{
     room.drawOrder=[];
@@ -435,7 +443,7 @@ async function handle(req,res){
     let key;do{key=code();}while(rooms.has(key));
     const tok=token(),player={id:'P1',name,token:tok,score:0,wins:0,online:false,lastGuess:0};
     const excludes=Array.isArray(b.seen)?b.seen.slice(0,500).filter(v=>typeof v==='string').map(v=>norm(v.slice(0,100))).filter(Boolean):[];
-    const room={code:key,host:'P1',players:[player],phase:'lobby',round:-1,deck:[],history:[],custom:[],useCustom:false,used:new Set(excludes),mode:MODES.has(b.mode)?b.mode:'pixel',gameId:'0',guessSeq:0,guessEvent:null,roundPlacements:[],createdAt:Date.now()};
+    const room={code:key,host:'P1',players:[player],phase:'lobby',round:-1,deck:[],history:[],custom:[],useCustom:false,used:new Set(excludes),mode:MODES.has(b.mode)?b.mode:'pixel',drawTurns:2,gameId:'0',guessSeq:0,guessEvent:null,roundPlacements:[],createdAt:Date.now()};
     rooms.set(key,room);sessions.set(tok,key);return reply(res,{ok:true,token:tok,state:publicState(room,player)});
   }
   if(pathname==='/api/join'){
@@ -474,6 +482,16 @@ async function handle(req,res){
     }
     sendState(room);
     return reply(res,{ok:true});
+  }
+  if(pathname==='/api/draw-settings'){
+    if(room.mode!=='draw')return fail(res,'These settings only apply to Pooky Pictionary.',400);
+    if(player.id!==room.host)return fail(res,'Only the host can change drawing rounds.',403);
+    if(room.phase!=='lobby')return fail(res,'Change drawing rounds before the game starts.',409);
+    const turns=Number(b.turns);
+    if(!Number.isInteger(turns)||turns<1||turns>3)return fail(res,'Choose 1, 2 or 3 rounds per player.');
+    room.drawTurns=turns;
+    sendState(room);
+    return reply(res,{ok:true,drawTurns:turns,totalRounds:requiredProducts(room)});
   }
   if(pathname==='/api/start'){
     if(player.id!==room.host)return fail(res,'Only the host can start a game.');
