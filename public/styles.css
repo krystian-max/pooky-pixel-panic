@@ -402,3 +402,89 @@ body{background:#fff;font-family:'Manrope','DM Sans',Arial,sans-serif;color:#171
   .drawing-game .artist-reference{max-width:100%;padding:8px}
   .drawing-game .artist-reference img{max-height:230px}
 }
+
+
+/* Pictionary host match length selector */
+.drawing-length-panel{
+  margin-top:18px;
+  padding:17px 19px 18px;
+  background:#f7faf9;
+  border:1px solid #d3e7e5;
+  border-radius:3px;
+}
+.drawing-length-header{
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  gap:12px;
+  margin-bottom:15px;
+}
+.drawing-length-header strong{
+  color:#1c696e;
+  font-size:11px;
+  letter-spacing:1.1px;
+}
+.drawing-length-header span{
+  font-size:9px;
+  letter-spacing:1px;
+  font-weight:800;
+  color:#8c9897;
+}
+.drawing-length-controls{
+  display:flex;
+  flex-wrap:wrap;
+  gap:12px;
+  align-items:center;
+  justify-content:space-between;
+}
+.drawing-length-controls label{
+  color:#343e3d;
+  font-size:13px;
+  font-weight:700;
+}
+.drawing-length-controls select{
+  min-width:140px;
+  background:white;
+  color:#223637;
+  border:1px solid #9ac5c3;
+  border-radius:2px;
+  padding:10px 35px 10px 13px;
+  font:700 13px 'Manrope',sans-serif;
+  cursor:pointer;
+}
+.drawing-length-controls select:focus-visible{
+  outline:2px solid #16aab9;
+  outline-offset:2px;
+}
+.drawing-length-selected{
+  color:#236e71;
+  font-size:13px;
+  font-weight:800;
+}
+.drawing-length-total{
+  display:flex;
+  align-items:baseline;
+  flex-wrap:wrap;
+  gap:7px;
+  padding-top:15px;
+}
+.drawing-length-total strong{
+  font-size:15px;
+  font-weight:800;
+  color:#186a70;
+}
+.drawing-length-total span{
+  font-size:12px;
+  color:#6f7776;
+}
+.drawing-length-warning{
+  margin:10px 0 0;
+  color:#b25137;
+  font-size:12px;
+  line-height:1.5;
+}
+@media(max-width:760px){
+  .drawing-length-panel{padding:15px}
+  .drawing-length-controls{gap:12px}
+  .drawing-length-controls select{min-width:124px}
+}
