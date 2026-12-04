@@ -85,6 +85,7 @@ function connectEvents(){
     state=newState;
     rememberFinishedGame();
     render(!oldPhase||oldPhase!==state.phase||oldRound!==state.round||oldCount!==state.players.length||oldGame!==state.gameId);
+    syncLobbyChat();
     updateScores();
     const hint=$('#sku-hint');if(hint&&state.skuHint)hint.textContent=state.skuHint;
     if(state.guessEvent&&state.guessEvent.seq!==lastGuessSeq){lastGuessSeq=state.guessEvent.seq;guessFlash(state.guessEvent);}
@@ -147,6 +148,38 @@ function drawingSettingsMarkup(youHost,enoughProducts){
     ${!enoughProducts?`<p class="drawing-length-warning">Only ${state.eligibleCount??state.catalogueCount} different products are available. Choose fewer rounds per player to start.</p>`:''}
   </div>`;
 }
+function lobbyChatMarkup(){
+  return `<section class="panel lobby-chat" aria-label="Room chat">
+    <div class="lobby-chat-header"><div><div class="panel-label">ROOM CHAT</div><h2>Have a chat while you wait</h2></div><span class="lobby-chat-live">● LIVE</span></div>
+    <div id="lobby-chat-log" class="lobby-chat-log" role="log" aria-label="Room messages" aria-live="polite" aria-relevant="additions"><p class="chat-empty">No messages yet. Say hello to your colleagues!</p></div>
+    <form id="lobby-chat-form" class="lobby-chat-form">
+      <label for="lobby-chat-input" class="chat-sr-only">Your message</label>
+      <input id="lobby-chat-input" class="field" type="text" maxlength="240" autocomplete="off" placeholder="Message everyone in the room…" required/>
+      <button class="btn btn-primary" type="submit">Send ↗</button>
+    </form>
+    <p class="lobby-chat-note">Only people in this room can see these messages · Chat closes when the game starts</p>
+  </section>`;
+}
+function syncLobbyChat(){
+  if(state?.phase!=='lobby')return;
+  const log=$('#lobby-chat-log');if(!log)return;
+  const messages=state.chatMessages||[];
+  const seq=String(state.chatSeq||0);
+  if(log.dataset.chatSeq===seq)return;
+  const atBottom=log.scrollHeight-log.scrollTop-log.clientHeight<65;
+  if(!messages.length){
+    log.innerHTML='<p class="chat-empty">No messages yet. Say hello to your colleagues!</p>';
+  }else{
+    log.innerHTML=messages.map(m=>`
+      <div class="chat-message ${m.playerId===state.you?'chat-mine':''}">
+        <div class="chat-message-meta"><strong>${escapeHtml(m.name)}</strong>${m.playerId===state.host?'<span class="chat-host">HOST</span>':''}<time>${new Date(m.at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}</time></div>
+        <p>${escapeHtml(m.message)}</p>
+      </div>`).join('');
+  }
+  log.dataset.chatSeq=seq;
+  if(atBottom||!log.dataset.initialized)log.scrollTop=log.scrollHeight;
+  log.dataset.initialized='true';
+}
 function lobbyMarkup(){
   const youHost=state.you===state.host;
   const full=state.players.length>=state.maxPlayers;
@@ -167,6 +200,7 @@ function lobbyMarkup(){
       ${youHost?`<button class="btn btn-dark" id="start-game" ${canStart?'':'disabled'} style="width:100%">${canStart?(recycling?'Start game with refreshed products ↻':'Let’s play! →'):state.players.length<2?'Waiting for another player...':state.catalogueLoading?'Preparing products...':'Not enough products for this mode'}</button>`:`<button class="btn btn-dark" disabled style="width:100%">The host will start the game...</button>`}
       <p class="statusline">${state.catalogueLoading?'⏳ Fetching Pooky product photography...':'✓ Product catalogue checked.'} ${state.photos} / ${state.catalogueCount} real product photos loaded. ${state.photos<10?'Illustrated placeholders are used where photos cannot load.':''} <br><b>${state.remaining} unused products remain.</b> ${recycling?'The game will automatically reuse older products to make a fresh random match, favouring products you have not seen recently.':'Each new match uses a freshly shuffled selection.'}</p>
     </div></div>
+    ${lobbyChatMarkup()}
     ${youHost?`<details class="panel upload-panel"><summary>📷 Want to use your own Pooky product photos instead?</summary><p>Select 10 or more JPG, PNG or WebP files from your computer. Use filenames like <b>Trindle.jpg</b>, <b>Freya.jpg</b> or <b>Aspen.jpg</b> — the filename becomes the product name/accepted answer. This is ideal for a game using your studio product imagery. Uploaded photos are kept temporarily on this server and disappear if it restarts.</p><input type="file" class="filefield" id="upload-files" multiple accept="image/jpeg,image/png,image/webp"/><div class="upload-progress" id="upload-progress">${state.uploads} photo${state.uploads===1?'':'s'} uploaded</div>${state.uploads>=10?`<label class="choice"><input type="checkbox" id="use-custom" ${state.useCustom?'checked':''}/> Use my uploaded images for the next game</label>`:''}</details>`:''}
       ${youHost&&recycling?'<p class="room-note">No reset needed — the catalogue cycles automatically when you run low.</p>':''}
     </section>`;
@@ -281,7 +315,7 @@ function render(force=false){
   }
   attachEvents(view);
   if(view==='game'&&state.phase==='playing')$('#guess-input')?.focus({preventScroll:true});
-  updateScores();updateClock();
+  syncLobbyChat();updateScores();updateClock();
 }
 async function startMatch(){
   const result=await api('start');
@@ -299,6 +333,17 @@ function attachEvents(view){
     $('#join-form').onsubmit=e=>{e.preventDefault();const n=$('#nickname').value.trim(),code=$('#room-input').value.trim();safe(async()=>setRoom(await api('join',{name:n,code})));};
   }
   if(view==='lobby'){
+    const chatForm=$('#lobby-chat-form');
+    if(chatForm)chatForm.onsubmit=e=>{
+      e.preventDefault();
+      const field=$('#lobby-chat-input'),button=chatForm.querySelector('button');
+      const message=field.value.trim();if(!message)return;
+      button.disabled=true;
+      safe(async()=>{
+        try{await api('chat',{message});field.value='';field.focus({preventScroll:true});}
+        finally{button.disabled=false;}
+      });
+    };
     $('#copy-code').onclick=()=>copy(state.code);
     $('#copy-invite').onclick=()=>copy(`${location.origin}/?room=${state.code}`);
     const drawingTurns=$('#drawing-turns');if(drawingTurns)drawingTurns.onchange=()=>safe(async()=>{await api('draw-settings',{turns:Number(drawingTurns.value)});});
